@@ -4,13 +4,29 @@
 /////////////////////////////////////////////////
 // BANKIST APP
 
+/////////////////////////////////////////////////
 // Data
+
+// DIFFERENT DATA! Contains movement dates, currency and locale
+
 const account1 = {
   owner: 'Jonas Schmedtmann',
-  movements: [200, 450, -400, 3000, -650, -130, 70, 1300],
+  movements: [200, 455.23, -306.5, 25000, -642.21, -133.9, 79.97, 1300],
   interestRate: 1.2, // %
   pin: 1111,
-  type: 'premium',
+
+  movementsDates: [
+    '2019-11-18T21:31:17.178Z',
+    '2019-12-23T07:42:02.383Z',
+    '2020-01-28T09:15:04.904Z',
+    '2020-04-01T10:17:24.185Z',
+    '2020-05-08T14:11:59.604Z',
+    '2020-05-27T17:01:17.194Z',
+    '2025-04-14T23:36:17.929Z',
+    '2025-04-18T10:51:36.790Z',
+  ],
+  currency: 'EUR',
+  locale: 'pt-PT', // de-DE
 };
 
 const account2 = {
@@ -18,27 +34,24 @@ const account2 = {
   movements: [5000, 3400, -150, -790, -3210, -1000, 8500, -30],
   interestRate: 1.5,
   pin: 2222,
-  type: 'standard',
+
+  movementsDates: [
+    '2019-11-01T13:15:33.035Z',
+    '2019-11-30T09:48:16.867Z',
+    '2019-12-25T06:04:23.907Z',
+    '2020-01-25T14:18:46.235Z',
+    '2020-02-05T16:33:06.386Z',
+    '2020-04-10T14:43:26.374Z',
+    '2020-06-25T18:49:59.371Z',
+    '2020-07-26T12:01:20.894Z',
+  ],
+  currency: 'USD',
+  locale: 'en-US',
 };
 
-const account3 = {
-  owner: 'Steven Thomas Williams',
-  movements: [200, -200, 340, -300, -20, 50, 400, -460],
-  interestRate: 0.7,
-  pin: 3333,
-  type: 'premium',
-};
+const accounts = [account1, account2];
 
-const account4 = {
-  owner: 'Sarah Smith',
-  movements: [430, 1000, 700, 50, 90],
-  interestRate: 1,
-  pin: 4444,
-  type: 'basic',
-};
-
-const accounts = [account1, account2, account3, account4];
-
+/////////////////////////////////////////////////
 // Elements
 const labelWelcome = document.querySelector('.welcome');
 const labelDate = document.querySelector('.date');
@@ -66,58 +79,124 @@ const inputCloseUsername = document.querySelector('.form__input--user');
 const inputClosePin = document.querySelector('.form__input--pin');
 
 /////////////////////////////////////////////////
+// Functions
 
-// displayMovements
-const displayMovements = function (movements, sort = false) {
+const startLogOutTimer = function () {
+  const tick = function () {
+    const minutes = `${Math.floor(time / 60)}`.padStart(2, 0);
+    const seconds = `${Math.floor(time % 60)}`.padStart(2, 0);
+    labelTimer.textContent = `${minutes}:${seconds}`;
+    if (!time) {
+      clearInterval(timer);
+      labelWelcome.textContent = 'Log in to get started';
+      containerApp.style.opacity = 0;
+    }
+    time--;
+  };
+  let time = 300;
+
+  tick();
+  const timer = setInterval(tick, 1000);
+  return timer;
+};
+
+const formatMovementDate = function (date, locale) {
+  const calcDaysPassed = (date1, date2) =>
+    Math.round(Math.abs(date2 - date1) / (1000 * 60 * 60 * 24));
+
+  const daysPassed = calcDaysPassed(new Date(), date);
+
+  if (daysPassed === 0) return 'Today';
+  if (daysPassed === 1) return 'Yesterday';
+  if (daysPassed <= 7) return `${daysPassed} days ago`;
+
+  return new Intl.DateTimeFormat(locale).format(date);
+};
+
+const formatCur = function (value, locale, curr) {
+  return new Intl.NumberFormat(locale, {
+    style: 'currency',
+    currency: curr,
+  }).format(value);
+};
+
+const displayMovements = function (acc, sort = false) {
   containerMovements.innerHTML = '';
 
-  const movs = sort ? movements.slice().sort((a, b) => a - b) : movements;
+  const combinedMovsDates = acc.movements.map((mov, idx) => ({
+    movement: mov,
+    date: acc.movementsDates.at(idx),
+  }));
 
-  movs.forEach(function (mov, idx) {
-    const type = mov > 0 ? `deposit` : `withdrawal`;
+  if (sort) combinedMovsDates.sort((a, b) => a.movement - b.movement);
+
+  // const movs = sort
+  //   ? acc.movements.slice().sort((a, b) => a - b)
+  //   : acc.movements;
+
+  combinedMovsDates.forEach(function (obj, i) {
+    const { movement, date } = obj;
+    const type = movement > 0 ? 'deposit' : 'withdrawal';
+    const now = new Date(date);
+    const displayDate = formatMovementDate(now, acc.locale);
+
+    const formattedMov = formatCur(movement, acc.locale, acc.currency);
+
     const html = `
       <div class="movements__row">
-        <div class="movements__type movements__type--${type}"> ${
-      idx + 1
+        <div class="movements__type movements__type--${type}">${
+      i + 1
     } ${type}</div>
-        <!-- <div class="movements__date">3 days ago</div> -->
-        <div class="movements__value">${mov}€</div>
+          <div class="movements__date">${displayDate}</div>
+        <div class="movements__value">${formattedMov}</div>
       </div>
-      `;
+    `;
+
     containerMovements.insertAdjacentHTML('afterbegin', html);
-    // we used afterbegin so each new element will be added at the top
   });
 };
-// displayMovements(account1.movements);
 
-// calcDisplayBalance
 const calcDisplayBalance = function (acc) {
-  const balance = acc.movements.reduce((acc, curr) => acc + curr, 0);
-  acc.balance = balance;
-  labelBalance.textContent = `${acc.balance}€`;
-};
-// calcDisplayBalance(account1.movements);
+  acc.balance = acc.movements.reduce((acc, mov) => acc + mov, 0);
 
-// calcDisplaySummary
+  labelBalance.textContent = `${formatCur(
+    acc.balance,
+    acc.locale,
+    acc.currency
+  )}`;
+};
+
 const calcDisplaySummary = function (acc) {
   const incomes = acc.movements
     .filter(mov => mov > 0)
     .reduce((acc, mov) => acc + mov, 0);
-  labelSumIn.textContent = `${incomes} €`;
-  const outcomes = Math.abs(
-    acc.movements.filter(mov => mov < 0).reduce((acc, mov) => acc + mov, 0)
-  );
-  labelSumOut.textContent = `${outcomes} €`;
+  labelSumIn.textContent = `${formatCur(incomes, acc.locale, acc.currency)}`;
+
+  const out = acc.movements
+    .filter(mov => mov < 0)
+    .reduce((acc, mov) => acc + mov, 0);
+  labelSumOut.textContent = `${formatCur(
+    Math.abs(out),
+    acc.locale,
+    acc.currency
+  )}`;
+
   const interest = acc.movements
     .filter(mov => mov > 0)
     .map(deposit => (deposit * acc.interestRate) / 100)
-    .reduce((acc, mov) => (mov > 1 ? acc + mov : acc), 0);
-  labelSumInterest.textContent = `${interest} €`;
+    .filter((int, i, arr) => {
+      // console.log(arr);
+      return int >= 1;
+    })
+    .reduce((acc, int) => acc + int, 0);
+  labelSumInterest.textContent = `${formatCur(
+    interest,
+    acc.locale,
+    acc.currency
+  )}`;
 };
-// calcDisplaySummary(account1.movements);
 
-// computeUsernames
-const computeUsernames = function (accs) {
+const createUsernames = function (accs) {
   accs.forEach(function (acc) {
     acc.username = acc.owner
       .toLowerCase()
@@ -126,624 +205,367 @@ const computeUsernames = function (accs) {
       .join('');
   });
 };
-computeUsernames(accounts);
+createUsernames(accounts);
 
-// updateUI
 const updateUI = function (acc) {
+  // Display movements
+  displayMovements(acc);
+
+  // Display balance
   calcDisplayBalance(acc);
+
+  // Display summary
   calcDisplaySummary(acc);
-  displayMovements(acc.movements);
 };
 
-// Login
-let currentAccount;
+///////////////////////////////////////
+// Event handlers
+let currentAccount, timer;
+
+// // fake auto login
+// currentAccount = account1;
+// updateUI(currentAccount);
+// containerApp.style.opacity = 100;
+
+// labelDate.textContent = `${day}/${month}/${year}, ${hours}:${minutes}`;
+
 btnLogin.addEventListener('click', function (e) {
+  // Prevent form from submitting
   e.preventDefault();
 
   currentAccount = accounts.find(
-    acc => inputLoginUsername.value === acc.username
+    acc => acc.username === inputLoginUsername.value
   );
-  // console.log(currentAccount);
-  // Optional Chaining
-  if (currentAccount?.pin === Number(inputLoginPin.value)) {
-    updateUI(currentAccount);
-    labelWelcome.textContent = `Good Morning, ${
+  console.log(currentAccount);
+
+  if (currentAccount?.pin === +inputLoginPin.value) {
+    // Display UI and message
+    labelWelcome.textContent = `Welcome back, ${
       currentAccount.owner.split(' ')[0]
-    }!`;
+    }`;
     containerApp.style.opacity = 100;
 
-    // Clear Input fields
-    inputLoginPin.value = inputLoginUsername.value = '';
+    // Create current date and time
+    const now = new Date();
+    const options = {
+      hour: 'numeric',
+      minute: 'numeric',
+      day: 'numeric',
+      month: 'long', // numeric => 8, long => August, 2-digit => 08
+      year: 'numeric', // 2-digit => 25
+      weekday: 'long', // short => Sat, narrow => S
+    };
+    labelDate.textContent = new Intl.DateTimeFormat(
+      currentAccount.locale,
+      options
+    ).format(now);
 
-    // Lose focus in the input fields
+    // Clear input fields
+    inputLoginUsername.value = inputLoginPin.value = '';
     inputLoginPin.blur();
-    inputLoginUsername.blur();
+
+    // start LogOut Timer
+    if (timer) clearInterval(timer);
+    timer = startLogOutTimer();
+
+    // Update UI
+    updateUI(currentAccount);
   }
 });
 
-// Transfer
 btnTransfer.addEventListener('click', function (e) {
   e.preventDefault();
-
-  const receiver = accounts.find(acc => inputTransferTo.value === acc.username);
-  const amountTransferred = Number(inputTransferAmount.value);
-  console.log(receiver, amountTransferred);
-  if (
-    amountTransferred > 0 &&
-    currentAccount.balance >= amountTransferred &&
-    receiver?.username !== currentAccount.username
-  ) {
-    receiver.movements.push(amountTransferred);
-    currentAccount.movements.push(-1 * amountTransferred);
-
-    updateUI(currentAccount);
-  }
-
+  const amount = +inputTransferAmount.value;
+  const receiverAcc = accounts.find(
+    acc => acc.username === inputTransferTo.value
+  );
   inputTransferAmount.value = inputTransferTo.value = '';
-  inputTransferTo.blur();
-  inputTransferAmount.blur();
-});
 
-// closeAccount
-btnClose.addEventListener('click', function (e) {
-  e.preventDefault();
   if (
-    inputCloseUsername.value === currentAccount.username &&
-    Number(inputClosePin.value) === currentAccount.pin
+    amount > 0 &&
+    receiverAcc &&
+    currentAccount.balance >= amount &&
+    receiverAcc?.username !== currentAccount.username
   ) {
-    const accountIndex = accounts.findIndex(
-      acc => acc.username === currentAccount.username
-    );
-    // console.log(accountIndex);
-    containerApp.style.opacity = 0;
-    accounts.splice(accountIndex, 1);
-    console.log(accounts);
+    // Doing the transfer
+    currentAccount.movements.push(-amount);
+    receiverAcc.movements.push(amount);
+
+    currentAccount.movementsDates.push(new Date().toISOString());
+    receiverAcc.movementsDates.push(new Date().toISOString());
+
+    // Update UI
+    updateUI(currentAccount);
+
+    // restart timer
+    clearInterval(timer);
+    timer = startLogOutTimer();
   }
-  inputClosePin.value = inputCloseUsername.value = '';
 });
 
-// requestLoan
 btnLoan.addEventListener('click', function (e) {
   e.preventDefault();
-  const loanAmount = Number(inputLoanAmount.value);
-  if (
-    loanAmount > 0 &&
-    currentAccount.movements.some(dep => dep >= 0.1 * loanAmount)
-  ) {
-    currentAccount.movements.push(loanAmount);
-    updateUI(currentAccount);
+
+  const amount = Math.floor(inputLoanAmount.value);
+
+  if (amount > 0 && currentAccount.movements.some(mov => mov >= amount * 0.1)) {
+    // Add movement
+    setTimeout(function () {
+      currentAccount.movements.push(amount);
+
+      currentAccount.movementsDates.push(new Date().toISOString());
+
+      // Update UI
+      updateUI(currentAccount);
+      // restart timer
+      clearInterval(timer);
+      timer = startLogOutTimer();
+    }, 2500);
   }
   inputLoanAmount.value = '';
+});
+
+btnClose.addEventListener('click', function (e) {
+  e.preventDefault();
+
+  if (
+    inputCloseUsername.value === currentAccount.username &&
+    +inputClosePin.value === currentAccount.pin
+  ) {
+    const index = accounts.findIndex(
+      acc => acc.username === currentAccount.username
+    );
+    console.log(index);
+    // .indexOf(23)
+
+    // Delete account
+    accounts.splice(index, 1);
+
+    // Hide UI
+    containerApp.style.opacity = 0;
+  }
+
+  inputCloseUsername.value = inputClosePin.value = '';
 });
 
 let sorted = false;
 btnSort.addEventListener('click', function (e) {
   e.preventDefault();
-  displayMovements(currentAccount.movements, !sorted);
+  displayMovements(currentAccount, !sorted);
   sorted = !sorted;
 });
 
-// CHALLENGE #1
-
-// const checkDogs = function (dogsJulia, dogsKate) {
-//   const dogsJuliaCopy = dogsJulia.slice();
-//   dogsJuliaCopy.splice(0, 1);
-//   dogsJuliaCopy.splice(-2);
-//   console.log(dogsJuliaCopy);
-//   const dogsAll = dogsJuliaCopy.concat(dogsKate);
-//   console.log(dogsAll);
-//   // const dogsAll = dogsJulia.slice().slice(1, -2).concat(dogsKate);
-//   dogsAll.forEach(function (age, idx) {
-//     const isAdult = age >= 3;
-//     isAdult &&
-//       console.log(`Dog number ${idx + 1} is an adult, and is ${age} years old`);
-//     !isAdult && console.log(`Dog number ${idx + 1} is still a puppy 🐶`);
-//   });
-// };
-// checkDogs([3, 5, 2, 12, 7], [4, 1, 15, 8, 3]);
-// checkDogs([9, 16, 6, 8, 3], [10, 5, 6, 1, 4]);
-
-// CHLLENGE #2
-// const calcAverageHumanAge = function (ages) {
-//   const averageHumanAge = ages
-//     .map(dogAge => (dogAge <= 2 ? 2 * dogAge : 16 + dogAge * 4))
-//     .filter(age => age >= 18)
-//     .reduce((acc, currAge, idx, arr) => acc + currAge / arr.length, 0);
-//   return averageHumanAge;
-// };
-// console.log(calcAverageHumanAge([5, 2, 4, 1, 15, 8, 3]));
-// console.log(calcAverageHumanAge([16, 6, 10, 5, 6, 1, 4]));
-
-// CHALLENGE #3
-// const calcAverageHumanAge = ages =>
-//   ages
-//     .map(dogAge => (dogAge <= 2 ? 2 * dogAge : 16 + dogAge * 4))
-//     .filter(age => age >= 18)
-//     .reduce((acc, currAge, idx, arr) => acc + currAge / arr.length, 0);
-// console.log(calcAverageHumanAge([5, 2, 4, 1, 15, 8, 3]));
-// console.log(calcAverageHumanAge([16, 6, 10, 5, 6, 1, 4]));
-
-// CHALLENGE #4
-
-// // TEST DATA:
-// const breeds = [
-//   {
-//     breed: 'German Shepherd',
-//     averageWeight: 32,
-//     activities: ['fetch', 'swimming'],
-//   },
-//   {
-//     breed: 'Dalmatian',
-//     averageWeight: 24,
-//     activities: ['running', 'fetch', 'agility'],
-//   },
-//   {
-//     breed: 'Labrador',
-//     averageWeight: 28,
-//     activities: ['swimming', 'fetch'],
-//   },
-//   {
-//     breed: 'Beagle',
-//     averageWeight: 12,
-//     activities: ['digging', 'fetch'],
-//   },
-//   {
-//     breed: 'Husky',
-//     averageWeight: 26,
-//     activities: ['running', 'agility', 'swimming'],
-//   },
-//   {
-//     breed: 'Bulldog',
-//     averageWeight: 36,
-//     activities: ['sleeping'],
-//   },
-//   {
-//     breed: 'Poodle',
-//     averageWeight: 18,
-//     activities: ['agility', 'fetch'],
-//   },
-// ];
-
-// // 1
-// const huskyWeight = breeds.find(bd => bd.breed === 'Husky').averageWeight;
-// console.log(huskyWeight);
-
-// // 2
-// const dogBothActivities = breeds.find(
-//   bd => bd.activities.includes('running') && bd.activities.includes('fetch')
-// ).breed;
-// console.log(dogBothActivities);
-
-// // 3
-// const allActivities = breeds.flatMap(breed => breed.activities);
-// console.log(allActivities);
-
-// // 4
-// const uniqueActivities = [...new Set(allActivities)];
-// console.log(uniqueActivities);
-
-// // 5
-// const swimmingAdjacent = [
-//   ...new Set(
-//     breeds
-//       .filter(bd => bd.activities.includes('swimming'))
-//       .flatMap(bd => bd.activities)
-//       .filter(activity => activity !== 'swimming')
-//   ),
-// ];
-// console.log(swimmingAdjacent);
-
-// // 6
-// console.log(breeds.every(breed => breed.averageWeight >= 10));
-
-// // 7
-// console.log(breeds.some(breed => breed.activities.length >= 3));
-
-// // BONUS
-// const heaviestAverageWeight = Math.max(
-//   ...breeds
-//     .filter(breed => breed.activities.includes('fetch'))
-//     .map(breed => breed.averageWeight)
-// );
-// console.log(heaviestAverageWeight);
-
-// // Challenge #5
-// // TEST DATA:
-// const dogs = [
-//   { weight: 22, curFood: 250, owners: ['Alice', 'Bob'] },
-//   { weight: 8, curFood: 200, owners: ['Matilda'] },
-//   { weight: 13, curFood: 275, owners: ['Sarah', 'John', 'Leo'] },
-//   { weight: 18, curFood: 244, owners: ['Joe'] },
-//   { weight: 32, curFood: 340, owners: ['Michael'] },
-// ];
-// const calcRecommendedFool = function (weight) {
-//   return Math.floor(weight ** 0.75 * 28);
-// };
-
-// // 1.
-// dogs.forEach(dog => (dog.recFood = calcRecommendedFool(dog.weight)));
-// console.log(dogs);
-
-// // 2.
-// const sarahDog = dogs.find(dog => dog.owners.includes('Sarah'));
-// let curSarahPortion = 'okay amount';
-// if (sarahDog.curFood > sarahDog.recFood * 0.9) {
-//   curSarahPortion = 'too much';
-// } else if (sarahDog.curFood < sarahDog.recFood * 1.1) {
-//   curSarahPortion = 'too little';
-// }
-// console.log(curSarahPortion);
-
-// // 3.
-// const { ownersTooMuchF, ownersTooLittleF } = Object.groupBy(dogs, dog => {
-//   return dog.curFood > dog.recFood ? 'ownersTooMuchF' : 'ownersTooLittleF';
-// });
-// const ownersTooMuch = ownersTooMuchF.flatMap(dog => dog.owners);
-// const ownersTooLittle = ownersTooLittleF.flatMap(dog => dog.owners);
-// console.log(ownersTooMuch);
-// console.log(ownersTooLittle);
-
-// // 4.
-// let littleStr = '',
-//   muchStr = '';
-// ownersTooMuch.forEach((owner, idx) =>
-//   idx !== ownersTooMuch.length - 1
-//     ? (muchStr += `${owner} and `)
-//     : (muchStr += `${owner}'s dogs eat too Much`)
-// );
-// ownersTooLittle.forEach((owner, idx) =>
-//   idx !== ownersTooLittle.length - 1
-//     ? (littleStr += `${owner} and `)
-//     : (littleStr += `${owner}'s dogs eat too Little`)
-// );
-// console.log(littleStr);
-// console.log(muchStr);
-
-// // 5.
-// console.log(dogs.some(dog => dog.curFood === dog.recFood));
-
-// // 6.
-// const checkEatingOkay = dog =>
-//   dog.curFood > dog.recFood * 0.9 && dog.curFood < dog.recFood * 1.1;
-// console.log(dogs.every(checkEatingOkay));
-
-// // 7.
-// const okayDogs = dogs.filter(checkEatingOkay);
-// console.log(okayDogs);
-
-// // 8.
-// const { exact, tooMuch, tooLittle } = Object.groupBy(dogs, dog => {
-//   if (dog.curFood === dog.recFood) return 'exact';
-//   else if (dog.curFood > dog.recFood) return 'tooMuch';
-//   return 'tooLittle';
-// });
-// console.log(exact, tooLittle, tooMuch);
-
-// // 9.
-// const groupedByOwners = Object.groupBy(
-//   dogs,
-//   dog => `${dog.owners.length}-owners`
-// );
-// console.log(groupedByOwners);
-
-// // 10.
-// const dogsSorted = dogs.toSorted((a, b) => a.recFood - b.recFood);
-// console.log(dogsSorted);
-
+/////////////////////////////////////////////////
 /////////////////////////////////////////////////
 // LECTURES
 
-const currencies = new Map([
-  ['USD', 'United States dollar'],
-  ['EUR', 'Euro'],
-  ['GBP', 'Pound sterling'],
-]);
+// 1.
 
-const movements = [200, 450, -400, 3000, -650, -130, 70, 1300];
+// console.log(23 === 23.0); // true
+// console.log(0.1 + 0.2); // 0.30000000000000004
 
-/////////////////////////////////////////////////
-// SECTIONS CODES
-// for (const [idx, movement] of movements.entries()) {
-//   movement > 0
-//     ? console.log(`Movement ${idx + 1}. You deposited ${movement}`)
-//     : console.log(`Movement ${idx + 1}.You withdrew ${Math.abs(movement)}`);
-// }
+// // converting a string to number
+// console.log(Number('23'));
+// console.log(+'23');
+// // JS does type coercion, converting all the operands to numbers
 
-// movements.forEach(function (movement, idx, array) {
-//   movement > 0
-//     ? console.log(`Movement ${idx + 1}: You deposited ${movement}`)
-//     : console.log(`Movement ${idx + 1}:You withdrew ${Math.abs(movement)}`);
-// });
+// // Parsing a number from a string
+// console.log(Number.parseInt('30px')); // 30
+// console.log(Number.parseInt('e30')); // NaN
 
-// let arr = ['a', 'b', 'c', 'd', 'e'];
+// console.log(Number.parseInt('2.5rem')); // 2
+// console.log(Number.parseFloat('2.5rem')); // 2.5
 
-// console.log(arr.slice(2)); // ['c', 'd', 'e']
-// console.log(arr.slice(2, 4)); // ['c', 'd']
-// console.log(arr.slice(-2)); // ['d', 'e']
-// console.log(arr.slice(1, -2)); // ['b', 'c']
-// console.log(arr.slice()); // ['a', 'b', 'c', 'd', 'e']
+// console.log(Number.isNaN(20)); // false
+// console.log(Number.isNaN('20')); // false
+// console.log(Number.isNaN(+'20X')); // true
+// console.log(Number.isNaN(23 / 0)); // false - Infinity
 
-// // console.log(arr.splice(2)); // ['c', 'd', 'e']
-// console.log(arr); // ['a', 'b']
+// console.log(Number.isFinite(20)); // true
+// console.log(Number.isFinite('20')); // false
+// console.log(Number.isFinite(+'20X')); // false
+// console.log(Number.isFinite(23 / 0)); // false
 
-// arr.splice(-1);
-// console.log(arr);
+// console.log(Number.isInteger(23)); // true
+// console.log(Number.isInteger(23.0)); // true
+// console.log(Number.isInteger(23.1)); // false
+// console.log(Number.isInteger(23 / 0)); // false
 
-// const arr2 = ['j', 'i', 'h', 'g', 'f'];
-// console.log(arr2.reverse()); // ['f', 'g', 'h', 'i', 'j']
-// console.log(arr2); // ['f', 'g', 'h', 'i', 'j']
+// 2.
 
-// const letters = arr.concat(arr2);
-// console.log(letters); // ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j']
-// console.log([...arr, ...arr2]); // ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j']
+// console.log(Math.sqrt(9)); // 3
+// console.log(9 ** (1 / 2)); // 3
+// console.log(8 ** (1 / 3)); // 2
 
-// console.log(letters.join('-')); // a-b-c-d-e-f-g-h-i-j
+// console.log(Math.max(5, 8, 12, 23, 2)); // 23
+// console.log(Math.max(5, 8, 12, '23', 2)); // 23 - max func. does type coercion
+// console.log(Math.max(5, 8, 12, '23px', 2)); // NaN - max func. does not do type parsing
 
-// const arr = [23, 11, 64];
-// console.log(arr[0]); // 23
-// console.log(arr.at(0)); // 23
+// console.log(Math.min(5, 8, 12, 23, 2)); // 2
 
-// console.log(arr[arr.length - 1]); //64
-// console.log(arr.slice(-1)); // [64]
-// console.log(arr.slice(-1)[0]); // 64
-// console.log(arr.at(-1)); // 64
+// // area of circle
+// console.log(Math.PI); // 3.141592653589793
+// console.log(Math.PI * Number.parseFloat('10px') ** 2); //314.1592653589793
 
-// console.log(arr.at(-2)); // 11
+// // random numbers
 
-// const currenciesUnique = new Set(['USD', 'GBP', 'USD', 'EUR', 'EUR']);
+// // between 1 and 6
+// console.log(Math.trunc(Math.random() * 6) + 1);
 
-// currencies.forEach(function (value, key, map) {
-//   console.log(`${key}: ${value}`);
-// });
-// /*
-// USD: United States dollar
-// EUR: Euro
-// GBP: Pound sterling
-// */
+// const randomInt = (min, max) =>
+//   Math.floor(Math.random() * (max - min + 1)) + min;
+// console.log(randomInt(10, 20));
+// console.log(randomInt(0, 3));
 
-// currenciesUnique.forEach(function (value, key, map) {
-//   console.log(`${key}: ${value}`);
-// });
-// /*
-// USD: USD
-// GBP: GBP
-// EUR: EUR
-// */
+// // rounding integers
+// // all functions do type coercion
+// console.log(Math.trunc(23.3)); // 23
+// console.log(Math.trunc('23.9')); // 23
 
-const euroToUsd = 1.1;
-// const movementsUSD = movements.map(function (mov) {
-//   return mov * euroToUsd;
-// });
-// console.log(movementsUSD);
-// console.log(movements);
+// console.log(Math.round(23.3)); // 23
+// console.log(Math.round(23.9)); // 24
 
-// const movementsUSDfor = [];
-// for (const mov of movements) movementsUSDfor.push(mov * euroToUsd);
-// console.log(movementsUSDfor);
+// console.log(Math.ceil(23.3)); // 24
+// console.log(Math.ceil(23.9)); // 24
 
-// const movementsDescription = movements.map((mov, idx, arr) => {
-//   return `Movement ${idx + 1}:You ${
-//     mov > 0 ? `deposited` : `withdrew`
-//   } ${Math.abs(mov)}`;
-// });
+// console.log(Math.floor(23.3)); // 23
+// console.log(Math.floor(23.9)); // 23
 
-// console.log(movementsDescription);
+// console.log(Math.trunc(-23.3)); // -23
+// console.log(Math.floor(-23.3)); // -24
 
-// const deposits = movements.filter(function (mov) {
-//   return mov > 0;
-// });
-// console.log(deposits);
+// rounding decimals
+// console.log((2.7).toFixed(0)); // 3
+// console.log((2.7).toFixed(3)); // 2.700
+// console.log((2.345).toFixed(2)); // 2.35 - string
+// console.log(+(2.345).toFixed(2)); // 2.35 - number
 
-// const withdrawals = movements.filter(mov => mov < 0);
-// console.log(withdrawals);
+// 3.
 
-// const depositsFor = [];
-// for (const mov of movements) {
-//   mov > 0 && depositsFor.push(mov);
-// }
-// console.log(depositsFor);
+// console.log(5 % 2); // 1
 
-// const balance = movements.reduce(function (acc, curr, idx, arr) {
-//   // console.log(`iteration ${idx}: ${acc}`);
-//   return acc + curr;
-// }, 0);
-// console.log(balance);
-
-// const max = movements.reduce((acc, curr) => (acc > curr ? acc : curr), 0);
-// console.log(max);
-
-// const totalDepositsUSD = movements
-//   .filter(curr => curr > 0)
-//   .map(curr => curr * euroToUsd)
-//   .reduce((acc, curr) => acc + curr, 0);
-// console.log(totalDepositsUSD);
-
-// const firstWithdrawal = movements.find(mov => mov < 0);
-// console.log(firstWithdrawal); // -400
-
-// console.log(accounts); // array of objects
-// const ownerAcc = accounts.find(acc => acc.username === 'js');
-// console.log(ownerAcc);
-// // {owner: 'Jonas Schmedtmann', movements: Array(8), interestRate: 1.2, pin: 1111, username: 'js'}
-
-// let ownerAccFor;
-// for (const acc of accounts) {
-//   if (acc.username === 'js') {
-//     ownerAccFor = acc;
-//     break;
-//   }
-// }
-// console.log(ownerAccFor);
-
-// console.log(movements);
-// console.log(movements.includes(-130)); // true
-// console.log(movements.some(mov => mov === -130));
-
-// const anyDeposit = movements.some(mov => mov > 0);
-// console.log(anyDeposit); // true
-
-// const deposit = mov => mov > 0;
-// console.log(movements.some(deposit)); // true
-// console.log(movements.every(deposit)); // false
-// console.log(movements.filter(deposit)); // [200, 450, 3000, 70, 1300]
-
-// const arr = [[1, 2, 3], [4, 5, 6], 7, 8];
-// console.log(arr.flat()); // (8) [1, 2, 3, 4, 5, 6, 7, 8]
-
-// const arrDeep = [[[1, 2], 3], [4, [5, 6]], 7, 8];
-// console.log(arrDeep.flat()); // [[1, 2], 3, 4, [5, 6], 7, 8]
-// console.log(arrDeep.flat(2)); // [1, 2, 3, 4, 5, 6, 7, 8]
-
-// // calculate the overall balance of all movements of all accounts in bankist
-
-// const accountMovements = accounts.map(acc => acc.movements);
-// console.log(accountMovements);
-// const allMovements = accountMovements.flat();
-// console.log(allMovements);
-// const overallBalance = allMovements.reduce((acc, mov) => acc + mov, 0);
-// console.log(overallBalance); // 17840
-
-// const overallBalance2 = accounts
-//   .map(acc => acc.movements)
-//   .flat()
-//   .reduce((acc, mov) => acc + mov, 0);
-
-// const overallBalance3 = accounts
-//   .flatMap(acc => acc.movements)
-//   .reduce((acc, mov) => acc + mov, 0);
-// console.log(overallBalance3);
-
-// // Strings
-// const owners = ['Jonas', 'Zach', 'Adam', 'Martha'];
-// console.log(owners.sort()); // ['Adam', 'Jonas', 'Martha', 'Zach']
-// console.log(owners); // ['Adam', 'Jonas', 'Martha', 'Zach']
-
-// // Numbers
-// console.log(movements); // [200, 450, -400, 3000, -650, -130, 70, 1300]
-// // console.log(movements.sort()); // [-130, -400, -650, 1300, 200, 3000, 450, 70]
-
-// /* return < 0 => A , B
-//    return > 0 => B , A */
-// // Ascending
-// movements.sort((a, b) => {
-//   return a - b;
-// });
-// console.log(movements);
-// // [-650, -400, -130, 70, 200, 450, 1300, 3000]
-
-// //Descending
-// movements.sort((a, b) => {
-//   return b - a;
-// });
-// console.log(movements);
-// // [3000, 1300, 450, 200, 70, -130, -400, -650]
-
-// console.log(movements);
-// const groupedMovements = Object.groupBy(movements, movement =>
-//   movement > 0 ? 'deposits' : 'withdrawals'
-// );
-// console.log(groupedMovements);
-
-// const groupedByActivity = Object.groupBy(accounts, account => {
-//   const movementCount = account.movements.length;
-//   if (movementCount >= 8) return 'very active';
-//   if (movementCount >= 4) return 'active';
-//   if (movementCount >= 1) return 'moderate';
-//   return 'inactive';
-// });
-
-// console.log(groupedByActivity);
-
-// // const groupByType = Object.groupBy(accounts, account => account.type);
-// const groupByType = Object.groupBy(accounts, ({ type }) => type);
-// console.log(groupByType);
-
-// console.log(new Array(1, 2, 2, 7));
-
-// const x = new Array(7);
-// console.log(x); // [empty × 7]
-
-// x.fill(1); // [1, 1, 1, 1, 1, 1, 1]
-// x.fill(1, 3); // [empty × 3, 1, 1, 1, 1]
-// x.fill(1, 3, 5); // [empty × 3, 1, 1, empty × 2]
-// console.log(x);
-
-// const arr = [1, 2, 3, 4, 5, 6, 7];
-// arr.fill(23, 4, 6);
-// console.log(arr); // [1, 2, 3, 4, 23, 23, 7]
-
-// const y = Array.from({ length: 7 }, () => 1);
-// console.log(y); // [1, 1, 1, 1, 1, 1, 1]
-
-// const z = Array.from({ length: 7 }, (_, idx) => idx + 1);
-// console.log(z); // [1, 2, 3, 4, 5, 6, 7]
-
-// const randomDice = Array.from({ length: 100 }, () =>
-//   Math.floor(Math.random() * 6 + 1)
-// );
-// console.log(randomDice);
+// const isEven = n => n % 2 === 0;
+// console.log(isEven(8)); // true
+// console.log(isEven(23)); // false
 
 // labelBalance.addEventListener('click', function () {
-//   const movementsFromUI = Array.from(
-//     document.querySelectorAll('.movements__value'),
-//     el => Number(el.textContent.replace('€', ''))
-//   );
-//   console.log(movementsFromUI);
+//   [...document.querySelectorAll('.movements__row')].forEach(function (
+//     row,
+//     idx
+//   ) {
+//     if (idx % 2 === 0) row.style.backgroundColor = 'orangered';
+//     if (i % 3 === 0) row.style.backgroundColor = 'blue';
+//   });
 // });
-// // [1300, 70, -130, -650, 3000, -400, 450, 200]
 
-// console.log(movements);
-// const reversedMovsOld = movements.slice().reverse();
-// const reversedMovsNew = movements.toReversed();
-// console.log(reversedMovsOld);
-// console.log(reversedMovsNew);
+// 4.
 
-// // 1.
+// const diameter = 287_460_000_000;
+// console.log(diameter); // 287460000000
 
-// const totalDepositd = accounts
-//   .flatMap(acc => acc.movements.filter(el => el > 0))
-//   .reduce((sum, cur) => sum + cur, 0);
-// console.log(totalDepositd);
+// console.log(Number('230_000')); // NaN
+// console.log(parseInt('230_000')); // 230
 
-// // 2.
+// 5.
 
-// let depositsNum1000 = accounts
-//   .flatMap(acc => acc.movements)
-//   .filter(el => el >= 1000).length;
-// console.log(depositsNum1000);
-// // or
-// let depositsNum1000_ = accounts
-//   .flatMap(acc => acc.movements)
-//   .reduce((num, cur) => (cur >= 1000 ? num++ : num), 0);
-// console.log(depositsNum1000);
+// console.log(2 ** 53 - 1); // 9007199254740991
+// console.log(Number.MAX_SAFE_INTEGER); // 9007199254740991
 
-// // 3.
+// console.log(31652135146413216544946); // 3.1652135146413216e+22
+// console.log(31652135146413216544946n); // 31652135146413216544946n
+// console.log(BigInt(31652135146413216544946)); // 31652135146413216497664n - wrong
 
-// const { deposits, withdrawals } = accounts
-//   .flatMap(acc => acc.movements)
-//   .reduce(
-//     (sums, cur) => {
-//       // cur > 0 ? (sums.deposits += cur) : (sums.withdrawals += cur);
-//       sums[cur > 0 ? 'deposits' : 'withdrawals'] += cur;
-//       return sums;
-//     },
-//     { deposits: 0, withdrawals: 0 }
-//   );
-// console.log(deposits, withdrawals);
+// console.log(1000n + 1000n); // 2000n
+// console.log(1515113214665115611654n * 1000000n); // 1515113214665115611654000000n
 
-// // 4.
+// const huge = 151646521746529621459625n;
+// const num = 23;
+// // console.log(huge * num); // error
+// console.log(huge * BigInt(num)); // 3487870000170181293571375n
 
-// const converTitleCase = function (title) {
-//   const capitalized = str => str[0].toUpperCase() + str.slice(1);
+// console.log(20n > 15); // true
+// console.log(20n === 20); // false
+// console.log(20n == 20); // true
+// console.log(20n == '20'); // true
 
-//   const exceptions = ['a', 'an', 'the', 'but', 'or', 'on', 'in', 'with', 'and'];
-//   const titleCase = title
-//     .toLowerCase()
-//     .split(' ')
-//     .map(word => (exceptions.includes(word) ? word : capitalized(word)))
-//     .join(' ');
-//   // console.log(titleCase);
-//   return capitalized(titleCase);
+// console.log(huge + ' is REALLY big!!!'); // 151646521746529621459625 is REALLY big!!!
+
+// // console.log(Math.sqrt(16n)); // error
+
+// console.log(10n / 3n); // 3n
+// console.log(11n / 3n); // 3n
+// console.log(10 / 3); //3.3333333333333335
+
+// 6.
+
+// // create a date
+// const now = new Date();
+// console.log(now);
+// // Fri Apr 18 2025 02:15:55 GMT+0200 (Eastern European Standard Time)
+
+// console.log(new Date('Apr 18 2025 02:19:38'));
+// // Fri Apr 18 2025 02:19:38 GMT+0200 (Eastern European Standard Time)
+
+// console.log(new Date('December 24, 2015'));
+// // Thu Dec 24 2015 00:00:00 GMT+0200 (Eastern European Standard Time)
+
+// console.log(new Date(account1.movementsDates[0]));
+// // Mon Nov 18 2019 23:31:17 GMT+0200 (Eastern European Standard Time)
+
+// console.log(new Date(2037, 10, 19, 15, 23, 5));
+// // year month day hour minute second =>
+// // Thu Nov 19 2037 15:23:05 GMT+0200 (Eastern European Standard Time)
+
+// console.log(new Date(2037, 10, 31));
+// // Tue Dec 01 2037 00:00:00 GMT+0200 (Eastern European Standard Time)
+
+// console.log(new Date(2037, 10, 33));
+// // Tue Dec 03 2037 00:00:00 GMT+0200 (Eastern European Standard Time)
+
+// console.log(new Date(0));
+// // Thu Jan 01 1970 02:00:00 GMT+0200 (Eastern European Standard Time)
+
+// console.log(new Date(3 * 24 * 60 * 60 * 1000));
+// // Sun Jan 04 1970 02:00:00 GMT+0200 (Eastern European Standard Time)
+
+// const future = new Date(2037, 10, 19, 15, 23);
+// console.log(future.getFullYear()); // 2037
+// console.log(future.getMonth()); // 10
+// console.log(future.getDate()); // 19
+// console.log(future.getDay()); // 4 - Thursday
+// console.log(future.getHours()); // 15
+// console.log(future.getMinutes()); // 23
+// console.log(future.getSeconds()); // 0
+// console.log(future.toISOString()); // 2037-11-19T13:23:00.000Z
+// console.log(future.getTime()); // 2142249780000
+
+// console.log(Date.now()); // now time stamp
+
+// future.setFullYear(2040);
+// console.log(future);
+// // Mon Nov 19 2040 15:23:00 GMT+0200 (Eastern European Standard Time)
+
+// // 9.
+
+// const future = new Date(2037, 10, 19, 15, 23);
+// console.log(Number(future)); // 2142249780000
+
+// const calcDaysPassed = (date1, date2) =>
+//   Math.abs(date2 - date1) / (1000 * 60 * 60 * 24);
+
+// const days1 = calcDaysPassed(new Date(2037, 3, 14), new Date(2037, 3, 24));
+// console.log(days1); // 10
+
+// 10.
+// const options = {
+//   style: 'unit',
+//   unit: 'mile-per-hour',
+//   useGrouping: false,
 // };
-// console.log(converTitleCase('this is a NICE title'));
-// console.log(converTitleCase('and here is another title with an ExaMple'));
+// const num = 3846842.21;
+// console.log('US: ', new Intl.NumberFormat('en-US', options).format(num));
+// // US:  3,846,842.21 mph
+// console.log('Germany: ', new Intl.NumberFormat('de-DE', options).format(num));
+// // Germany:  3.846.842,21 mi/h
+// console.log('Syria: ', new Intl.NumberFormat('ar-SY', options).format(num));
+// // Syria:  ٣٬٨٤٦٬٨٤٢٫٢١ ميل/س
